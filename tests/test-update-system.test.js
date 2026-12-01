@@ -254,7 +254,9 @@ async function runTests() {
   // 5. Verify company-agents integration and direct update execution
   assert.ok(agentsSrc.includes('if (c === "update") this.runUpdate(cx)'), "company-agents must listen to nextCommand for update");
   assert.ok(agentsSrc.includes("executePixelHqUpdate"), "company-agents must import and execute update directly");
-  assert.ok(agentsSrc.includes("checkPixelHqUpdate(true)"), "company-agents must check for updates on startup");
+  // Fork: updates are frozen, so company-agents must not check or resume on its own.
+  assert.ok(!agentsSrc.includes("checkPixelHqUpdate(true)"), "fork: company-agents must not check for updates on startup");
+  assert.ok(!agentsSrc.includes("restorePixelHqUpdate(cx)"), "fork: company-agents must not resume updates on startup");
   assert.ok(!agentsSrc.includes('Pixel HQ ${this.update.version} is out'), "company-agents office floor must not render intrusive banner");
   console.log("PASS: company-agents executes update directly without modal");
 

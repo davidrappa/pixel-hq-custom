@@ -8,7 +8,7 @@ import { figureFor, load } from "./figures.js";
 import { agentOf, speciesOf, tinted, colorOf, PALETTE, duckWidth, duckMood, mood, DUCK_CENTER, IDLE_SNOOZE, IDLE_URGE } from "./duck.js";
 import { scene, sceneLayout, yHorizon } from "./scene.js";
 import { Editor } from "./editor.js";
-import { checkPixelHqUpdate, executePixelHqUpdate, getPixelHqChangelog, readInstalledRelease, restorePixelHqUpdate } from "./updater.js";
+import { executePixelHqUpdate, getPixelHqChangelog, readInstalledRelease } from "./updater.js";
 import { snapshot, clashes, hire, agentTaskArgv } from "./crew.js";
 
 // The figure editor, as a dialog; `space` opens it on that space's pick.
@@ -401,11 +401,9 @@ export default class Agents extends View {
     this.setupHermes(cx);
     this.announceHermes(cx);
     cx.timer.every(5000, (cx) => this.announceHermes(cx));
-    if (!checking()) cx.spawn(async (cx) => {
-      await restorePixelHqUpdate(cx);
-      await checkPixelHqUpdate(true);
-    });
-    cx.timer.every(6 * 3600 * 1000, (cx) => checkPixelHqUpdate(true).then(() => cx.notify()).catch(() => {}));
+    // Fork: updates are frozen. No check on start or every 6 h, and no resuming an interrupted install:
+    // Pixel HQ never reaches GitHub by itself. New versions are reviewed and installed by hand
+    // (scripts/verificar-pixel-hq.sh checks the install against this repo).
     // Fork: give each agent its own color (see duck.js).
     if (!checking()) { this.assignColors(); cx.timer.every(3000, () => this.assignColors()); }
     // Now and then (every 14 to 32 s) one idle pet steps out beside its desk for about 3.6 s, then comes back.
