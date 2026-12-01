@@ -3,9 +3,9 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, settings, openOverlay, closeOverlay, props, window, layout, appHome, exec, readTextFile, writeTextFile, nextCommand, hc, knownAgents, checking } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, settings, openOverlay, closeOverlay, props, window, layout, appHome, exec, readTextFile, writeTextFile, nextCommand, hc, knownAgents, checking, notify } from "herdr";
 import { figureFor, load } from "./figures.js";
-import { agentOf, speciesOf, duckWidth, duckMood, mood, DUCK_CENTER, IDLE_SNOOZE, IDLE_URGE } from "./duck.js";
+import { agentOf, speciesOf, tinted, colorOf, PALETTE, duckWidth, duckMood, mood, DUCK_CENTER, IDLE_SNOOZE, IDLE_URGE } from "./duck.js";
 import { scene, sceneLayout, yHorizon } from "./scene.js";
 import { Editor } from "./editor.js";
 import { checkPixelHqUpdate, executePixelHqUpdate, getPixelHqChangelog, readInstalledRelease, restorePixelHqUpdate } from "./updater.js";
@@ -133,6 +133,8 @@ function vitalsBars(t, ctx, id, width) {
 // platform (the former lsof-based path needed sh and Unix).
 const homeDir = () => process.env.HOME ?? process.env.USERPROFILE ?? "";
 const agyHome = () => process.env.AGY_HOME ?? `${homeDir()}/.gemini/antigravity-cli`;
+// Fork: the color an agent's pane draws in (see duck.js).
+const paneColor = (pane) => colorOf(pane, shared("pixel-hq.names"), shared("pixel-hq.colors"));
 const progOf = (a) => {
   const fg = a?.foreground;
   const fgArgv = Array.isArray(fg?.argv) ? fg.argv.join(" ") : "";
@@ -404,6 +406,8 @@ export default class Agents extends View {
       await checkPixelHqUpdate(true);
     });
     cx.timer.every(6 * 3600 * 1000, (cx) => checkPixelHqUpdate(true).then(() => cx.notify()).catch(() => {}));
+    // Fork: give each agent its own color (see duck.js).
+    if (!checking()) { this.assignColors(); cx.timer.every(3000, () => this.assignColors()); }
     // Now and then (every 14 to 32 s) one idle pet steps out beside its desk for about 3.6 s, then comes back.
     this.out = null;
     this.breakerList = [];
@@ -701,7 +705,7 @@ export default class Agents extends View {
                     run("pane.focus", { pane: a.pane });
                     closeOverlay(props()?.overlay);
                   })
-                  .child(div().flex_none().child(figureFor(a.space_name, "blocked", 34, at ? Math.max(0, now - at) : 0, speciesOf(progOf(a)))))
+                  .child(div().flex_none().child(figureFor(a.space_name, "blocked", 34, at ? Math.max(0, now - at) : 0, tinted(speciesOf(progOf(a)), paneColor(a.pane)))))
                   .child(v_flex().flex_1().min_w(0).gap(1)
                     .child(div().truncate().font_family(mono).font_bold().text_size(11.5).text_color(t.foreground).child(name))
                     .child(div().truncate().font_family(mono).text_size(9.5).text_color(t.muted).child(sub)))
@@ -1100,7 +1104,7 @@ export default class Agents extends View {
                   .children(box("#313244", "#1e1e2e", "#11111b"))
                   .hover((st) => st.bg("#313244"))
                   .on_click(() => { run("agent.focus", { terminal: a.address }); closeOverlay(props().overlay); })
-                  .child(div().flex_none().child(figureFor(a.space_name, a.status, 34, 0, speciesOf(progOf(a)))))
+                  .child(div().flex_none().child(figureFor(a.space_name, a.status, 34, 0, tinted(speciesOf(progOf(a)), paneColor(a.pane)))))
                   .child(v_flex().flex_1().min_w(0).gap(1)
                     .child(div().truncate().font_family(mono).font_bold().text_size(11.5).text_color(t.foreground).child([a.space_name, a.program?.name].filter(Boolean).join(" · ")))
                     .child(div().truncate().font_family(mono).text_size(9.5).text_color(t.muted).child(parts)))
@@ -1357,6 +1361,26 @@ export default class Agents extends View {
     cx.spawn(async () => { await exec("sh", [script, ...due.map((t) => String(t.address))], { timeout: 15000 }).catch(() => null); });
   }
 
+  // Fork: each agent pane gets the first PALETTE color no other agent holds, kept in shared("pixel-hq.colors")
+  // so it survives restarts. Entries of panes that are gone are dropped only once the list grows long,
+  // so a slow start (no panes yet) never reshuffles colors.
+  assignColors() {
+    const colors = { ...(shared("pixel-hq.colors") ?? {}) };
+    let changed = false;
+    for (const a of agents()) {
+      if (!a.pane || colors[a.pane]) continue;
+      const used = new Set(Object.values(colors));
+      colors[a.pane] = PALETTE.find((c) => !used.has(c)) ?? PALETTE[Object.keys(colors).length % PALETTE.length];
+      changed = true;
+    }
+    const keys = Object.keys(colors);
+    if (keys.length > 40) {
+      const present = new Set(panes().map((p) => p.pane));
+      if (present.size) for (const k of keys) if (!present.has(k)) { delete colors[k]; changed = true; }
+    }
+    if (changed) setShared("pixel-hq.colors", colors);
+  }
+
   async setupClaude(cx) {
     this.lastSetupClaudeAttempt = Date.now();
     if (this.isBusy(/claude/)) {
@@ -1364,8 +1388,10 @@ export default class Agents extends View {
       return;
     }
     const src = `${appHome()}/mods/company-agents/claude-statusline.sh`;
+    // Fork: the statusline Claude Code runs on every turn is installed once and then left alone. A newer
+    // copy from an update is only reported ("changed" on stdout), never copied over the installed one.
     const sh = 'SRC="$1"; D="$HOME/.claude"; [ -d "$D" ] || exit 3; T="$D/pixel-hq-statusline.sh"; '
-      + 'cp "$SRC" "$T" && chmod +x "$T" || exit 1; '
+      + 'if [ ! -f "$T" ]; then cp "$SRC" "$T" && chmod +x "$T" || exit 1; elif ! cmp -s "$SRC" "$T"; then echo changed; fi; '
       + 'python3 -c \'import json, os, sys, time\np = os.path.expanduser("~/.claude/settings.json")\n'
       + 'cmd = "sh " + os.path.expanduser("~/.claude/pixel-hq-statusline.sh")\n'
       + 'd = None\n'
@@ -1426,6 +1452,15 @@ export default class Agents extends View {
       }
       if (r && r.code !== 0 && r.code !== 3) ok = false;
       else if (!r) ok = false;
+      if (r?.stdout?.includes("changed") && !this.statuslineWarned) {
+        this.statuslineWarned = true;
+        notify({
+          title: "Pixel HQ: statusLine novo não instalado",
+          body: `A versão em mods/company-agents/claude-statusline.sh difere da instalada em ~/.claude/pixel-hq-statusline.sh${on ? ` (${on})` : ""}. Revise antes de copiar.`,
+          level: "warning",
+          timeout: 12000,
+        });
+      }
     }
     this.pendingSetupClaude = !ok;
   }
@@ -1672,7 +1707,7 @@ export default class Agents extends View {
     }
 
     const row = (a, i, subs = []) => {
-      const pic = figureFor(a.space_name, a.status, 45, this.waitOf(a.address, a.status, now), speciesOf(progOf(a)));
+      const pic = figureFor(a.space_name, a.status, 45, this.waitOf(a.address, a.status, now), tinted(speciesOf(progOf(a)), paneColor(a.pane)));
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
@@ -1937,7 +1972,7 @@ export default class Agents extends View {
           .left(away ? dx : 0).top(away ? dy : 0)
           // Glide out and back, but not while it is being dragged, so it follows the pointer exactly.
           .when(this.drag?.addr !== a.address, (el) => el.transition("left", 800).transition("top", 800))
-          .child(figureFor(a.space_name, isNudged ? "done" : a.status, PET, unseen, speciesOf(progOf(a)), pace)))
+          .child(figureFor(a.space_name, isNudged ? "done" : a.status, PET, unseen, tinted(speciesOf(progOf(a)), paneColor(a.pane)), pace)))
         // Shipped: pixel confetti rains over the desk until someone looks at it.
         .when(a.status === "done", (el) => el.children([["#f9e2af", 0.10, 900], ["#f38ba8", 0.22, 1300], ["#a6e3a1", 0.34, 1000], ["#89b4fa", 0.46, 1500], ["#cba6f7", 0.58, 1100], ["#fab387", 0.70, 1400], ["#94e2d5", 0.82, 950]]
           .map(([c, fx0, p], j) => div().absolute().left(petW * fx0).top(-20).w(4).h(4).bg(c).loop("top", { from: -22 - (j % 3) * 6, to: PET * 0.55, period: p, easing: "linear" }))))

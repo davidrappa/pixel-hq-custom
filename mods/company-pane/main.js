@@ -1,7 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, InputState, Input } from "gpui-base";
 import { panes, props, run, theme, home, layout, shared, setShared, appHome, readTextFile, writeTextFile } from "herdr";
-import { agentOf, duckMood, duckWidth, mood } from "./duck.js";
+import { agentOf, duckMood, duckWidth, mood, tinted, colorOf } from "./duck.js";
 
 const MONO = "JetBrains Mono";
 
@@ -108,7 +108,7 @@ export default class CompanyPane extends View {
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     const H = 30;
     const avatar = species
-      ? div().flex_none().w(duckWidth(H)).h(H).child(duckMood(mood(st ?? "idle"), H, { species }))
+      ? div().flex_none().w(duckWidth(H)).h(H).child(duckMood(mood(st ?? "idle"), H, { species: tinted(species, colorOf(p.pane, shared("pixel-hq.names"), shared("pixel-hq.colors"))) }))
       : div().flex_none().size(24).relative().flex().items_center().justify_center()
           .children(box(t.raised, t.chrome, t.surface))
           .font_family(MONO).font_bold().text_size(11).text_color(t.muted).child(">_");
