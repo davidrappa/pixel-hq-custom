@@ -2141,7 +2141,8 @@ export default class Agents extends View {
       })
       .child(scene(sz.width, sz.height, sceneOpts))
       .children(this.sceneSpots(sz, everyone, sceneOpts))
-      .when(Math.max(64, Math.min(110, Math.round(sz.width * 0.27 / 4) * 4)) >= 64, (el) => {
+      // Fork: no MusicBox, so the radio on the rack is decoration only.
+      .when(false && Math.max(64, Math.min(110, Math.round(sz.width * 0.27 / 4) * 4)) >= 64, (el) => {
         const m = shared("pixel-hq.music");
         const isPlaying = Boolean(m?.playing);
         const title = m?.title || "Pixel MusicBox";

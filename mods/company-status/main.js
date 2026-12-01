@@ -5,6 +5,7 @@ import { spaces, panes, focused, agents, theme, run, window, keys, setBadge, ope
 const MONO = "JetBrains Mono, Menlo, monospace";
 
 async function ensureMusicHotkey(cx) {
+  return; // Fork: no MusicBox, so ctrl-shift-m is not bound and keys.json is left alone.
   try {
     if (cx && typeof cx.bind_keys === "function") {
       cx.bind_keys([{ keystroke: "ctrl-shift-m", action: "mod.open:company-music" }]);
@@ -39,6 +40,7 @@ function hideMusicBox(cx) {
 }
 
 function isMusicBoxDisabled() {
+  return true; // Fork: the MusicBox mod is removed; no player polling, no status-bar pill.
   const sh = shared("pixel-hq.musicbox.hidden");
   if (sh !== undefined && sh !== null) return Boolean(sh);
   try {
