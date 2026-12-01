@@ -1,7 +1,9 @@
 import { appHome, readTextFile, writeTextFile, shared, setShared, notify } from "herdr";
 
-const REPO_API = "https://api.github.com/repos/bnhan2710/pixel-hq";
-const REPO_RAW = "https://raw.githubusercontent.com/bnhan2710/pixel-hq";
+// Fork: updates come only from releases published in davidrappa/pixel-hq-custom. Upstream
+// (bnhan2710/pixel-hq) changes reach this install only after they are reviewed and merged there.
+const REPO_API = "https://api.github.com/repos/davidrappa/pixel-hq-custom";
+const REPO_RAW = "https://raw.githubusercontent.com/davidrappa/pixel-hq-custom";
 const LEGACY_VERSION_FILE = "mods/company-agents/version.json";
 const LAST_LEGACY_VERSION = "1.8.6";
 const UPDATE_TIMEOUT = 120000;
@@ -219,7 +221,8 @@ export async function checkPixelHqUpdate(notifyUser = true) {
 async function prepareUpdate(ref, active) {
   const tree = await github(`git/trees/${ref}?recursive=1`).catch(() => null);
   const files = !tree?.truncated && Array.isArray(tree?.tree) ? tree.tree
-    .filter((file) => file.type === "blob" && /^(layouts|mods|themes)\//.test(file.path) &&
+    // Only Pixel HQ's own files: a release can never add or overwrite another layout, mod or theme.
+    .filter((file) => file.type === "blob" && /^(layouts\/pixel-hq\.(json|svg)|themes\/pixel-hq\.json|mods\/company-[a-z-]+\/)/.test(file.path) &&
       file.path !== LEGACY_VERSION_FILE && !file.path.endsWith("README.md") && !file.path.endsWith(".png"))
     .map((file) => file.path) : [];
   const listed = files.includes("mods/company-agents/main.js");

@@ -50,6 +50,27 @@ export function agentOf(key) {
 }
 export const speciesOf = (key) => agentOf(key)?.species ?? "sheep";
 
+// Fork: one color per agent. Each agent's pane keeps a color from PALETTE (assigned by company-agents
+// and kept in shared("pixel-hq.colors")); `"color": "#rrggbb"` in pixel-hq-names.json picks one by hand.
+// Pure helpers: callers pass shared("pixel-hq.names") and shared("pixel-hq.colors").
+// Only the body and its shade change, so every species keeps its shape and face. The arch keeps its rainbow
+// and the herald its helmet.
+export const PALETTE = ["#D97757", "#5B9BF0", "#4FB878", "#A77BE8", "#E86AA6", "#E8B04A", "#3FB8B0", "#E8743B", "#8A93B8", "#C0D04A"];
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const darken = (c, f = 0.78) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.slice(i, i + 2), 16) * f).toString(16).padStart(2, "0")).join("");
+export function colorOf(pane, names, colors) {
+  const own = (names ?? {})[pane]?.color;
+  if (HEX.test(own ?? "")) return own;
+  const auto = (colors ?? {})[pane];
+  return HEX.test(auto ?? "") ? auto : null;
+}
+// The species to draw in that color: its name when there is none, else a tinted copy of its palette.
+export function tinted(species, color) {
+  const base = SPECIES[species] ?? SPECIES.crab;
+  if (!color || base.arch || base.wings) return species;
+  return { ...base, body: color, shade: darken(color) };
+}
+
 // Antigravity's arch: a smooth bell, warm at the crown (red and orange), cooling through yellow and green to blue feet.
 // Built once from thin rows (10 units tall), each blended left to right, so it reads as a soft gradient.
 const hexRgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
@@ -175,7 +196,7 @@ export function duck(status, height, waited = 0) {
 // `pace` (1 to 2) speeds the typing up when more is going on at the desk (sub-agents, shell jobs).
 export function duckMood(m, height, { still = false, species = "crab", pace = 1 } = {}) {
   const fast = (ms) => Math.round(ms / Math.max(1, Math.min(2, pace)));
-  const sp = SPECIES[species] ?? SPECIES.crab;
+  const sp = species && typeof species === "object" ? species : SPECIES[species] ?? SPECIES.crab;
   const BODY = sp.body, SHADE = sp.shade, EYE = sp.eye, BADGE = sp.badge;
   const s = height / HEIGHT;
   const motion = (el, prop, policy) => (still ? el : el.loop(prop, policy));
